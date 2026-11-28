@@ -1,7 +1,5 @@
-cat << 'EOF' > requirements.txt
 streamlit
 groq
 pandas
 scikit-learn
 joblib
-EOF
