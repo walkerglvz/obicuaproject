@@ -31,10 +31,7 @@ ESTADOS_INFO = {
     },
 }
 
-MODELOS_CHAT_GROQ = [
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
-]
+MODELO_GROQ = "openai/gpt-oss-20b"
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -53,7 +50,6 @@ def obtener_api_key() -> Optional[str]:
 
 
 def generar_dictamen_o_ot(
-    modelo_groq: str,
     estado: int,
     temp: float,
     vib: float,
@@ -89,7 +85,7 @@ def generar_dictamen_o_ot(
         )
 
         respuesta = client.chat.completions.create(
-            model=modelo_groq,
+            model=MODELO_GROQ,
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -114,7 +110,6 @@ vibracion = st.sidebar.slider("Vibración (mm/s)", min_value=0.0, max_value=15.0
 horas = st.sidebar.number_input("Horas de operación (hrs)", min_value=0.0, max_value=10000.0, value=300.0, step=10.0)
 presion = st.sidebar.slider("Presión (PSI)", min_value=50.0, max_value=180.0, value=92.0, step=0.5)
 
-modelo_seleccionado = st.sidebar.selectbox("Modelo Groq", options=MODELOS_CHAT_GROQ, index=0)
 regenerar_ia = st.sidebar.button("🔄 Regenerar Dictamen / OT")
 
 col1, col2, col3, col4 = st.columns(4)
@@ -160,10 +155,9 @@ for idx, estado_id in enumerate([0, 1, 2]):
 st.divider()
 st.subheader("🤖 Dictamen / Orden de Trabajo (Groq)")
 
-firma_consulta = (modelo_seleccionado, prediccion, temperatura, vibracion, horas, presion)
+firma_consulta = (MODELO_GROQ, prediccion, temperatura, vibracion, horas, presion)
 if regenerar_ia or st.session_state.get("firma_groq") != firma_consulta:
     texto_ia, aviso_ia = generar_dictamen_o_ot(
-        modelo_groq=modelo_seleccionado,
         estado=prediccion,
         temp=temperatura,
         vib=vibracion,
