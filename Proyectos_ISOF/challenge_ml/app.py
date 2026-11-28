@@ -4,6 +4,7 @@ import joblib
 import numpy as np
 import streamlit as st
 from groq import Groq
+from pathlib import Path
 
 st.set_page_config(
     page_title="Mantenimiento Predictivo Industrial",
@@ -29,10 +30,11 @@ ESTADOS_INFO = {
     },
 }
 
+BASE_DIR = Path(__file__).resolve().parent
 
 @st.cache_resource
 def cargar_modelo():
-    return joblib.load("modelo_mantenimiento.pkl")
+    return joblib.load(BASE_DIR / "modelo_mantenimiento.pkl")
 
 
 def obtener_api_key() -> Optional[str]:
