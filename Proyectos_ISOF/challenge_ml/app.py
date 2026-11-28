@@ -1,10 +1,11 @@
 import datetime
+from pathlib import Path
 from typing import Optional
+
 import joblib
-import numpy as np
+import pandas as pd
 import streamlit as st
 from groq import Groq
-from pathlib import Path
 
 st.set_page_config(
     page_title="Mantenimiento Predictivo Industrial",
@@ -30,7 +31,13 @@ ESTADOS_INFO = {
     },
 }
 
+MODELOS_CHAT_GROQ = [
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+]
+
 BASE_DIR = Path(__file__).resolve().parent
+
 
 @st.cache_resource
 def cargar_modelo():
@@ -46,6 +53,7 @@ def obtener_api_key() -> Optional[str]:
 
 
 def generar_dictamen_o_ot(
+    modelo_groq: str,
     estado: int,
     temp: float,
     vib: float,
@@ -55,22 +63,13 @@ def generar_dictamen_o_ot(
 ) -> tuple[str | None, str | None]:
     api_key = obtener_api_key()
     if not api_key:
-        return None, "No se encontró `GROQ_API_KEY` en `st.secrets`. Se muestra únicamente el diagnóstico del modelo ML."
+        return (
+            None,
+            "No se encontró `GROQ_API_KEY` en `st.secrets`. Se muestra únicamente el diagnóstico del modelo ML.",
+        )
 
     try:
         client = Groq(api_key=api_key)
-        modelos_activos = [
-            m.id
-            for m in client.models.list().data
-            if not any(x in m.id.lower() for x in ["whisper", "guard", "tts", "playai", "embed"])
-        ]
-        if not modelos_activos:
-            return None, "No se detectaron modelos de chat activos en Groq."
-
-        modelo_groq = next(
-            (m for m in modelos_activos if "llama" in m.lower()),
-            modelos_activos[0],
-        )
 
         system_prompt = (
             "Eres el Jefe de Mantenimiento Industrial de una planta de manufactura automatizada. "
@@ -115,13 +114,23 @@ vibracion = st.sidebar.slider("Vibración (mm/s)", min_value=0.0, max_value=15.0
 horas = st.sidebar.number_input("Horas de operación (hrs)", min_value=0.0, max_value=10000.0, value=300.0, step=10.0)
 presion = st.sidebar.slider("Presión (PSI)", min_value=50.0, max_value=180.0, value=92.0, step=0.5)
 
+modelo_seleccionado = st.sidebar.selectbox("Modelo Groq", options=MODELOS_CHAT_GROQ, index=0)
+regenerar_ia = st.sidebar.button("🔄 Regenerar Dictamen / OT")
+
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("Temperatura", f"{temperatura} °C")
 col2.metric("Vibración", f"{vibracion} mm/s")
 col3.metric("Operación", f"{horas} hrs")
 col4.metric("Presión", f"{presion} PSI")
 
-entrada = np.array([[temperatura, vibracion, horas, presion]])
+entrada = pd.DataFrame(
+    [{
+        "temperatura_c": temperatura,
+        "vibracion_mms": vibracion,
+        "horas_operacion": horas,
+        "presion_psi": presion,
+    }]
+)
 prediccion = int(modelo.predict(entrada)[0])
 probas_raw = modelo.predict_proba(entrada)[0]
 
@@ -151,14 +160,21 @@ for idx, estado_id in enumerate([0, 1, 2]):
 st.divider()
 st.subheader("🤖 Dictamen / Orden de Trabajo (Groq)")
 
-texto_ia, aviso_ia = generar_dictamen_o_ot(
-    estado=prediccion,
-    temp=temperatura,
-    vib=vibracion,
-    horas=horas,
-    presion=presion,
-    probabilidades={k: round(v * 100, 1) for k, v in prob_por_clase.items()},
-)
+firma_consulta = (modelo_seleccionado, prediccion, temperatura, vibracion, horas, presion)
+if regenerar_ia or st.session_state.get("firma_groq") != firma_consulta:
+    texto_ia, aviso_ia = generar_dictamen_o_ot(
+        modelo_groq=modelo_seleccionado,
+        estado=prediccion,
+        temp=temperatura,
+        vib=vibracion,
+        horas=horas,
+        presion=presion,
+        probabilidades={k: round(v * 100, 1) for k, v in prob_por_clase.items()},
+    )
+    st.session_state["firma_groq"] = firma_consulta
+    st.session_state["resultado_groq"] = (texto_ia, aviso_ia)
+else:
+    texto_ia, aviso_ia = st.session_state.get("resultado_groq", (None, None))
 
 if aviso_ia:
     st.info(aviso_ia)
